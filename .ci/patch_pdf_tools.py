@@ -52,7 +52,7 @@ once(
 
 # Worker-thread operations; always write to a new atomic export file.
 once(
-    "    private fun <T> runBackground(",
+    "    private fun runBackground(",
     """    private fun mergePdfs(uris: List<Uri>) {
         runBackground("جارٍ دمج ملفات PDF مع الحفاظ على الصفحات…", operation = {
             writeExportFile("merged_document", "pdf") { output ->
