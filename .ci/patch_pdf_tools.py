@@ -50,61 +50,43 @@ once(
     "PDF picker helpers"
 )
 
-# Worker-thread operations; always write to a new atomic export file.
-once(
-    "    private fun runBackground(",
-    """    private fun mergePdfs(uris: List<Uri>) {
+# Worker-thread operations; locate the actual generic or non-generic declaration.
+import re
+worker_match = re.search(r"(?m)^[ \\t]*(?:private\\s+)?(?:inline\\s+)?fun\\b[^\\n]*\\brunBackground\\s*\\(", text)
+if worker_match is None:
+    candidates = [line.strip() for line in text.splitlines() if "runBackground" in line]
+    raise SystemExit("PDF operations: runBackground declaration not found; candidates=" + repr(candidates[-8:]))
+operations = '''    private fun mergePdfs(uris: List<Uri>) {
         runBackground("جارٍ دمج ملفات PDF مع الحفاظ على الصفحات…", operation = {
             writeExportFile("merged_document", "pdf") { output ->
                 PdfToolkit.merge(this@MainActivity, uris, output)
             }
-        }, onSuccess = { file ->
-            refreshFiles()
-            pendingReadyFile = file
-        })
+        }, onSuccess = { file -> refreshFiles(); pendingReadyFile = file })
     }
 
     private fun rotatePdf(uri: Uri) {
         runBackground("جارٍ تدوير صفحات PDF…", operation = {
-            writeExportFile("rotated_document", "pdf") { output ->
-                PdfToolkit.rotateAllPages(this@MainActivity, uri, output)
-            }
-        }, onSuccess = { file ->
-            refreshFiles()
-            pendingReadyFile = file
-        })
+            writeExportFile("rotated_document", "pdf") { output -> PdfToolkit.rotateAllPages(this@MainActivity, uri, output) }
+        }, onSuccess = { file -> refreshFiles(); pendingReadyFile = file })
     }
 
     private fun splitPdf(uri: Uri) {
         runBackground("جارٍ تقسيم PDF إلى صفحات منفصلة…", operation = {
             PdfToolkit.splitIntoPages(this@MainActivity, uri) { pageNumber, pageDocument ->
-                writeExportFile("pdf_page_$pageNumber", "pdf") { output ->
-                    pageDocument.save(output)
-                }
+                writeExportFile("pdf_page_$pageNumber", "pdf") { output -> pageDocument.save(output) }
             }.also { check(it.isNotEmpty()) { "لم يتم إنشاء صفحات" } }
-        }, onSuccess = { files ->
-            refreshFiles()
-            pendingReadyFile = files.firstOrNull()
-            if (files.size > 1) showMessage("تم تقسيم الملف إلى ${files.size} صفحات. ستجدها كلها في ملفاتي.")
-        })
+        }, onSuccess = { files -> refreshFiles(); pendingReadyFile = files.firstOrNull(); if (files.size > 1) showMessage("تم تقسيم الملف إلى ${files.size} صفحات. ستجدها كلها في ملفاتي.") })
     }
 
     private fun extractPdfText(uri: Uri) {
         runBackground("جارٍ استخراج النص من مستند PDF…", operation = {
             val extracted = PdfToolkit.extractText(this@MainActivity, uri).trim()
             check(extracted.isNotEmpty()) { "لم نعثر على نص قابل للاستخراج. قد يكون الملف عبارة عن صور ممسوحة ضوئيًا ويحتاج OCR." }
-            writeExportFile("pdf_text", "txt") { output ->
-                output.writeText(extracted, Charsets.UTF_8)
-            }
-        }, onSuccess = { file ->
-            refreshFiles()
-            pendingReadyFile = file
-        })
+            writeExportFile("pdf_text", "txt") { output -> output.writeText(extracted, Charsets.UTF_8) }
+        }, onSuccess = { file -> refreshFiles(); pendingReadyFile = file })
     }
-
-    private fun <T> runBackground(""",
-    "PDF operations"
-)
+'''
+text = text[:worker_match.start()] + operations + "\\n\\n" + text[worker_match.start():]
 
 # Open plain-text exports in compatible apps. Apply to the first extension map.
 mime_marker = '        "webp" -> "image/webp"' + chr(10)
