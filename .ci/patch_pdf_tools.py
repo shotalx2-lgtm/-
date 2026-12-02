@@ -107,10 +107,10 @@ once(
 )
 
 # Open plain-text exports in compatible apps. Apply to the first extension map.
-mime_marker = '        "webp" -> "image/webp"\\n'
+mime_marker = '        "webp" -> "image/webp"' + chr(10)
 if mime_marker not in text:
     raise SystemExit("text export MIME: no WebP MIME mapping found")
-text = text.replace(mime_marker, mime_marker + '        "txt" -> "text/plain"\\n', 1)
+text = text.replace(mime_marker, mime_marker + '        "txt" -> "text/plain"' + chr(10), 1)
 
 # Tool action dispatcher.
 once(
