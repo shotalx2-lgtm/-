@@ -18,9 +18,9 @@ once(
     "PdfToolkit import"
 )
 
-# Document pickers for existing PDFs.
+# Put document pickers immediately before the Activity lifecycle methods.
 once(
-    "    private val saveDocument = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->",
+    "    override fun onCreate(savedInstanceState: Bundle?) {",
     """    private val openPdfsForMerge = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.size >= 2) mergePdfs(uris) else if (uris.isNotEmpty()) showMessage("اختر ملفين PDF على الأقل")
     }
@@ -34,7 +34,7 @@ once(
         if (uri != null) extractPdfText(uri)
     }
 
-    private val saveDocument = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->""",
+    override fun onCreate(savedInstanceState: Bundle?) {""",
     "PDF document pickers"
 )
 
@@ -125,7 +125,7 @@ once(
     "PDF actions"
 )
 
-# Add the new operations to the tool catalogue.
+# Add tools directly after the existing photo-to-PDF entry.
 once(
     '        ToolItem("pdf", "تحويل الصور إلى PDF", "إنشاء مستند متعدد الصفحات", "▤"),\n',
     """        ToolItem("pdf", "تحويل الصور إلى PDF", "إنشاء مستند متعدد الصفحات", "▤"),
