@@ -85,7 +85,7 @@ if not worker_indexes:
     candidates = [line.strip() for line in lines if "runBackground" in line]
     raise SystemExit("PDF operations: worker declaration not found; candidates=" + repr(candidates[-10:]))
 worker_index = worker_indexes[-1]
-lines.insert(worker_index, operations + "\\n\\n")
+lines.insert(worker_index, operations + chr(10) + chr(10))
 text = "".join(lines)
 
 # Open plain-text exports in compatible apps. Apply to the first extension map.
