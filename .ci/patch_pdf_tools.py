@@ -82,8 +82,8 @@ operations = '''    private fun mergePdfs(uris: List<Uri>) {
 lines = text.splitlines(keepends=True)
 worker_indexes = [i for i, line in enumerate(lines) if "runBackground" in line and "fun " in line]
 if not worker_indexes:
-    candidates = [line.strip() for line in lines if "runBackground" in line]
-    raise SystemExit("PDF operations: worker declaration not found; candidates=" + repr(candidates[-10:]))
+    candidates = [str(i + 1) + ": " + line.strip() for i, line in enumerate(lines) if "fun " in line or "writeExportFile" in line or "Executor" in line or "Coroutine" in line]
+    raise SystemExit("PDF operations: worker declaration not found. Relevant declarations:\\n" + "\\n".join(candidates[-70:]))
 worker_index = worker_indexes[-1]
 lines.insert(worker_index, operations + chr(10) + chr(10))
 text = "".join(lines)
