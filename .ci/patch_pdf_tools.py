@@ -125,16 +125,22 @@ once(
 )
 
 # Add tools directly after the existing photo-to-PDF entry.
-once(
-    '        ToolItem("pdf", "تحويل الصور إلى PDF", "إنشاء مستند متعدد الصفحات", "▤"),\n',
-    """        ToolItem("pdf", "تحويل الصور إلى PDF", "إنشاء مستند متعدد الصفحات", "▤"),
-        ToolItem("pdf-merge", "دمج ملفات PDF", "جمع عدة مستندات في ملف واحد", "⊞"),
-        ToolItem("pdf-split", "تقسيم PDF", "حفظ كل صفحة في ملف مستقل", "⇲"),
-        ToolItem("pdf-rotate", "تدوير صفحات PDF", "تدوير جميع الصفحات 90 درجة", "↻"),
-        ToolItem("pdf-text", "استخراج النص من PDF", "حفظ النص القابل للتحديد في ملف TXT", "≡"),
-""",
-    "PDF tool catalogue"
-)
+if 'ToolItem("pdf-merge"' not in text:
+    source_lines = text.splitlines()
+    index = next(
+        (i for i, line in enumerate(source_lines)
+         if 'ToolItem("pdf"' in line and "تحويل الصور إلى PDF" in line),
+        None
+    )
+    if index is None:
+        raise SystemExit("PDF tool catalogue: photo-to-PDF entry not found")
+    source_lines[index + 1:index + 1] = [
+        '        ToolItem("pdf-merge", "دمج ملفات PDF", "جمع عدة مستندات في ملف واحد", "⊞"),',
+        '        ToolItem("pdf-split", "تقسيم PDF", "حفظ كل صفحة في ملف مستقل", "⇲"),',
+        '        ToolItem("pdf-rotate", "تدوير صفحات PDF", "تدوير جميع الصفحات 90 درجة", "↻"),',
+        '        ToolItem("pdf-text", "استخراج النص من PDF", "حفظ النص القابل للتحديد في ملف TXT", "≡"),'
+    ]
+    text = "\\n".join(source_lines) + "\\n"
 
 root.write_text(text, encoding="utf-8")
 print("PDF tools added to MA3AK")
