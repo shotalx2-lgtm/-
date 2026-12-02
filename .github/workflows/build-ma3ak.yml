@@ -6,6 +6,7 @@ on:
       - ma3ak-build
     paths:
       - "build-src/**"
+      - ".ci/**"
       - ".github/workflows/build-ma3ak.yml"
   workflow_dispatch:
 
