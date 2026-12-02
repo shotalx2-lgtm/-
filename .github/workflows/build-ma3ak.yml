@@ -48,6 +48,7 @@ jobs:
           echo "864a1c66d9fdef05db16a042636edf2f547a4dcf2884480107ab0320d5cd95e6  /tmp/ma3ak-source.tar.xz" | sha256sum --check
           tar -xJf /tmp/ma3ak-source.tar.xz
           cp .ci/app-build.gradle.kts MA3AK-Android/app/build.gradle.kts
+          python3 .ci/repair_ma3ak_source.py
 
       - name: Set up Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
