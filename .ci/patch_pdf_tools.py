@@ -140,7 +140,7 @@ if 'ToolItem("pdf-merge"' not in text:
         '        ToolItem("pdf-rotate", "تدوير صفحات PDF", "تدوير جميع الصفحات 90 درجة", "↻"),',
         '        ToolItem("pdf-text", "استخراج النص من PDF", "حفظ النص القابل للتحديد في ملف TXT", "≡"),'
     ]
-    text = "\\n".join(source_lines) + "\\n"
+    text = chr(10).join(source_lines) + chr(10)
 
 root.write_text(text, encoding="utf-8")
 print("PDF tools added to MA3AK")
