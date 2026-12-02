@@ -49,6 +49,9 @@ jobs:
           tar -xJf /tmp/ma3ak-source.tar.xz
           cp .ci/app-build.gradle.kts MA3AK-Android/app/build.gradle.kts
           python3 .ci/repair_ma3ak_source.py
+          mkdir -p MA3AK-Android/app/src/main/java/com/ma3ak/app/util
+          cp .ci/PdfToolkit.kt MA3AK-Android/app/src/main/java/com/ma3ak/app/util/PdfToolkit.kt
+          python3 .ci/patch_pdf_tools.py
 
       - name: Set up Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
