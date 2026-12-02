@@ -1,0 +1,70 @@
+name: MA3AK Android APK
+
+on:
+  push:
+    branches:
+      - ma3ak-build
+    paths:
+      - "build-src/**"
+      - ".github/workflows/build-ma3ak.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout source bundle
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform
+        run: |
+          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Restore MA3AK source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat build-src/part00.b64 build-src/part01.b64 build-src/part02.b64 | base64 --decode > /tmp/ma3ak-source.tar.xz
+          echo "864a1c66d9fdef05db16a042636edf2f547a4dcf2884480107ab0320d5cd95e6  /tmp/ma3ak-source.tar.xz" | sha256sum --check
+          tar -xJf /tmp/ma3ak-source.tar.xz
+
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Run tests and build APK
+        working-directory: MA3AK-Android
+        run: |
+          gradle --no-daemon clean testDebugUnitTest assembleDebug
+
+      - name: Verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="MA3AK-Android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          unzip -t "$APK"
+          sha256sum "$APK"
+          ls -lh "$APK"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MA3AK-debug-apk
+          path: MA3AK-Android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
