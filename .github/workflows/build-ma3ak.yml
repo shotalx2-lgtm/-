@@ -46,6 +46,7 @@ jobs:
           cat build-src/part00.b64 build-src/part01.b64 build-src/part02.b64 | base64 --decode > /tmp/ma3ak-source.tar.xz
           echo "864a1c66d9fdef05db16a042636edf2f547a4dcf2884480107ab0320d5cd95e6  /tmp/ma3ak-source.tar.xz" | sha256sum --check
           tar -xJf /tmp/ma3ak-source.tar.xz
+          cp .ci/app-build.gradle.kts MA3AK-Android/app/build.gradle.kts
 
       - name: Set up Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
