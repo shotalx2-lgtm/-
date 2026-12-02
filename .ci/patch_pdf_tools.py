@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+from pathlib import Path
+
+root = Path("MA3AK-Android/app/src/main/java/com/ma3ak/app/MainActivity.kt")
+text = root.read_text(encoding="utf-8")
+
+def once(old: str, new: str, label: str):
+    global text
+    count = text.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected one insertion point, found {count}")
+    text = text.replace(old, new, 1)
+
+# Import the offline PDF engine.
+once(
+    "import com.ma3ak.app.data.NoteStore\n",
+    "import com.ma3ak.app.data.NoteStore\nimport com.ma3ak.app.util.PdfToolkit\n",
+    "PdfToolkit import"
+)
+
+# Document pickers for existing PDFs.
+once(
+    "    private val saveDocument = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->",
+    """    private val openPdfsForMerge = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.size >= 2) mergePdfs(uris) else if (uris.isNotEmpty()) showMessage("اختر ملفين PDF على الأقل")
+    }
+    private val openPdfForRotation = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) rotatePdf(uri)
+    }
+    private val openPdfForSplit = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) splitPdf(uri)
+    }
+    private val openPdfForText = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) extractPdfText(uri)
+    }
+
+    private val saveDocument = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->""",
+    "PDF document pickers"
+)
+
+# Launch helpers.
+once(
+    "    fun chooseQrImage() { openQrImage.launch(arrayOf(\"image/*\")) }\n",
+    """    fun chooseQrImage() { openQrImage.launch(arrayOf("image/*")) }
+    fun choosePdfsToMerge() { openPdfsForMerge.launch(arrayOf("application/pdf")) }
+    fun choosePdfForRotation() { openPdfForRotation.launch(arrayOf("application/pdf")) }
+    fun choosePdfForSplit() { openPdfForSplit.launch(arrayOf("application/pdf")) }
+    fun choosePdfForText() { openPdfForText.launch(arrayOf("application/pdf")) }
+""",
+    "PDF picker helpers"
+)
+
+# Worker-thread operations; always write to a new atomic export file.
+once(
+    "    private fun compressImages(uris: List<Uri>) {",
+    """    private fun mergePdfs(uris: List<Uri>) {
+        runBackground("جارٍ دمج ملفات PDF مع الحفاظ على الصفحات…", operation = {
+            writeExportFile("merged_document", "pdf") { output ->
+                PdfToolkit.merge(this@MainActivity, uris, output)
+            }
+        }, onSuccess = { file ->
+            refreshFiles()
+            pendingReadyFile = file
+        })
+    }
+
+    private fun rotatePdf(uri: Uri) {
+        runBackground("جارٍ تدوير صفحات PDF…", operation = {
+            writeExportFile("rotated_document", "pdf") { output ->
+                PdfToolkit.rotateAllPages(this@MainActivity, uri, output)
+            }
+        }, onSuccess = { file ->
+            refreshFiles()
+            pendingReadyFile = file
+        })
+    }
+
+    private fun splitPdf(uri: Uri) {
+        runBackground("جارٍ تقسيم PDF إلى صفحات منفصلة…", operation = {
+            PdfToolkit.splitIntoPages(this@MainActivity, uri) { pageNumber, pageDocument ->
+                writeExportFile("pdf_page_$pageNumber", "pdf") { output ->
+                    pageDocument.save(output)
+                }
+            }.also { check(it.isNotEmpty()) { "لم يتم إنشاء صفحات" } }
+        }, onSuccess = { files ->
+            refreshFiles()
+            pendingReadyFile = files.firstOrNull()
+            if (files.size > 1) showMessage("تم تقسيم الملف إلى ${files.size} صفحات. ستجدها كلها في ملفاتي.")
+        })
+    }
+
+    private fun extractPdfText(uri: Uri) {
+        runBackground("جارٍ استخراج النص من مستند PDF…", operation = {
+            val extracted = PdfToolkit.extractText(this@MainActivity, uri).trim()
+            check(extracted.isNotEmpty()) { "لم نعثر على نص قابل للاستخراج. قد يكون الملف عبارة عن صور ممسوحة ضوئيًا ويحتاج OCR." }
+            writeExportFile("pdf_text", "txt") { output ->
+                output.writeText(extracted, Charsets.UTF_8)
+            }
+        }, onSuccess = { file ->
+            refreshFiles()
+            pendingReadyFile = file
+        })
+    }
+
+    private fun compressImages(uris: List<Uri>) {""",
+    "PDF operations"
+)
+
+# Open plain-text exports in compatible apps.
+once(
+    '        "webp" -> "image/webp"\n',
+    '        "webp" -> "image/webp"\n        "txt" -> "text/plain"\n',
+    "text export MIME"
+)
+
+# Tool action dispatcher.
+once(
+    '        "pdf" -> activity.chooseImagesForPdf()\n',
+    """        "pdf" -> activity.chooseImagesForPdf()
+        "pdf-merge" -> activity.choosePdfsToMerge()
+        "pdf-split" -> activity.choosePdfForSplit()
+        "pdf-rotate" -> activity.choosePdfForRotation()
+        "pdf-text" -> activity.choosePdfForText()
+""",
+    "PDF actions"
+)
+
+# Add the new operations to the tool catalogue.
+once(
+    '        ToolItem("pdf", "تحويل الصور إلى PDF", "إنشاء مستند متعدد الصفحات", "▤"),\n',
+    """        ToolItem("pdf", "تحويل الصور إلى PDF", "إنشاء مستند متعدد الصفحات", "▤"),
+        ToolItem("pdf-merge", "دمج ملفات PDF", "جمع عدة مستندات في ملف واحد", "⊞"),
+        ToolItem("pdf-split", "تقسيم PDF", "حفظ كل صفحة في ملف مستقل", "⇲"),
+        ToolItem("pdf-rotate", "تدوير صفحات PDF", "تدوير جميع الصفحات 90 درجة", "↻"),
+        ToolItem("pdf-text", "استخراج النص من PDF", "حفظ النص القابل للتحديد في ملف TXT", "≡"),
+""",
+    "PDF tool catalogue"
+)
+
+root.write_text(text, encoding="utf-8")
+print("PDF tools added to MA3AK")
