@@ -106,12 +106,11 @@ once(
     "PDF operations"
 )
 
-# Open plain-text exports in compatible apps.
-once(
-    '        "webp" -> "image/webp"\n',
-    '        "webp" -> "image/webp"\n        "txt" -> "text/plain"\n',
-    "text export MIME"
-)
+# Open plain-text exports in compatible apps. Apply to the first extension map.
+mime_marker = '        "webp" -> "image/webp"\\n'
+if mime_marker not in text:
+    raise SystemExit("text export MIME: no WebP MIME mapping found")
+text = text.replace(mime_marker, mime_marker + '        "txt" -> "text/plain"\\n', 1)
 
 # Tool action dispatcher.
 once(
