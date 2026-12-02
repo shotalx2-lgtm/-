@@ -50,48 +50,67 @@ once(
     "PDF picker helpers"
 )
 
-# Worker-thread operations; locate the declaration without assuming generic syntax.
-operations = '''    private fun mergePdfs(uris: List<Uri>) {
-        runBackground("جارٍ دمج ملفات PDF مع الحفاظ على الصفحات…", operation = {
-            writeExportFile("merged_document", "pdf") { output -> PdfToolkit.merge(this@MainActivity, uris, output) }
-        }, onSuccess = { file -> refreshFiles(); pendingReadyFile = file })
+# PDF operations use the Activity's existing lifecycle-aware IO coroutine pattern.
+pdf_ops = '''    private fun mergePdfs(uris: List<Uri>) {
+        lifecycleScope.launch {
+            isBusy = true
+            showMessage("جارٍ دمج ملفات PDF…")
+            val result = withContext(Dispatchers.IO) { runCatching {
+                writeExportFile("merged_document", "pdf") { output -> PdfToolkit.merge(this@MainActivity, uris, output) }
+            } }
+            isBusy = false
+            result.onSuccess { refreshFiles(); showMessage("تم دمج ملفات PDF بنجاح"); offerExport(it, "application/pdf") }
+                .onFailure { showMessage("تعذر دمج ملفات PDF: ${it.message ?: "تحقق من الملفات"}") }
+        }
     }
 
     private fun rotatePdf(uri: Uri) {
-        runBackground("جارٍ تدوير صفحات PDF…", operation = {
-            writeExportFile("rotated_document", "pdf") { output -> PdfToolkit.rotateAllPages(this@MainActivity, uri, output) }
-        }, onSuccess = { file -> refreshFiles(); pendingReadyFile = file })
+        lifecycleScope.launch {
+            isBusy = true
+            showMessage("جارٍ تدوير صفحات PDF…")
+            val result = withContext(Dispatchers.IO) { runCatching {
+                writeExportFile("rotated_document", "pdf") { output -> PdfToolkit.rotateAllPages(this@MainActivity, uri, output) }
+            } }
+            isBusy = false
+            result.onSuccess { refreshFiles(); showMessage("تم تدوير المستند وحفظ نسخة جديدة"); offerExport(it, "application/pdf") }
+                .onFailure { showMessage("تعذر تدوير PDF: ${it.message ?: "تحقق من الملف"}") }
+        }
     }
 
     private fun splitPdf(uri: Uri) {
-        runBackground("جارٍ تقسيم PDF إلى صفحات منفصلة…", operation = {
-            PdfToolkit.splitIntoPages(this@MainActivity, uri) { pageNumber, pageDocument ->
-                writeExportFile("pdf_page_$pageNumber", "pdf") { output -> pageDocument.save(output) }
-            }.also { check(it.isNotEmpty()) { "لم يتم إنشاء صفحات" } }
-        }, onSuccess = { files -> refreshFiles(); pendingReadyFile = files.firstOrNull(); if (files.size > 1) showMessage("تم تقسيم الملف إلى ${files.size} صفحات. ستجدها كلها في ملفاتي.") })
+        lifecycleScope.launch {
+            isBusy = true
+            showMessage("جارٍ تقسيم PDF إلى صفحات…")
+            val result = withContext(Dispatchers.IO) { runCatching {
+                PdfToolkit.splitIntoPages(this@MainActivity, uri) { pageNumber, pageDocument ->
+                    writeExportFile("pdf_page_$pageNumber", "pdf") { output -> pageDocument.save(output) }
+                }.also { check(it.isNotEmpty()) { "لم يتم إنشاء صفحات" } }
+            } }
+            isBusy = false
+            result.onSuccess { files -> refreshFiles(); showMessage("تم تقسيم الملف إلى ${files.size} صفحات وحفظها في ملفاتي"); files.firstOrNull()?.let { offerExport(it, "application/pdf") } }
+                .onFailure { showMessage("تعذر تقسيم PDF: ${it.message ?: "تحقق من الملف"}") }
+        }
     }
 
     private fun extractPdfText(uri: Uri) {
-        runBackground("جارٍ استخراج النص من مستند PDF…", operation = {
-            val extracted = PdfToolkit.extractText(this@MainActivity, uri).trim()
-            check(extracted.isNotEmpty()) { "لم نعثر على نص قابل للاستخراج. قد يكون الملف عبارة عن صور ممسوحة ضوئيًا ويحتاج OCR." }
-            writeExportFile("pdf_text", "txt") { output -> output.writeText(extracted, Charsets.UTF_8) }
-        }, onSuccess = { file -> refreshFiles(); pendingReadyFile = file })
+        lifecycleScope.launch {
+            isBusy = true
+            showMessage("جارٍ استخراج النص القابل للتحديد…")
+            val result = withContext(Dispatchers.IO) { runCatching {
+                val extracted = PdfToolkit.extractText(this@MainActivity, uri).trim()
+                check(extracted.isNotEmpty()) { "لم نعثر على نص قابل للتحديد؛ المستند المصوّر يحتاج OCR" }
+                writeExportFile("pdf_text", "txt") { output -> output.writeText(extracted, Charsets.UTF_8) }
+            } }
+            isBusy = false
+            result.onSuccess { refreshFiles(); showMessage("تم استخراج النص وحفظه"); offerExport(it, "text/plain") }
+                .onFailure { showMessage("تعذر استخراج النص: ${it.message ?: "تحقق من الملف"}") }
+        }
     }
 '''
-lines = text.splitlines(keepends=True)
-worker_indexes = [i for i, line in enumerate(lines) if "runBackground" in line and "fun " in line]
-if not worker_indexes:
-    for key in ["private fun compressImages", "private fun makePdfFromImages", "private fun newExportFile", "private fun writeExportFile"]:
-        indexes = [i for i, line in enumerate(lines) if key in line]
-        if indexes:
-            i = indexes[0]
-            print("\\n--- " + key + " ---")
-            print("".join(lines[i:i + 48]))
-    raise SystemExit("PDF processing context captured")
-worker_index = worker_indexes[-1]
-lines.insert(worker_index, operations + chr(10) + chr(10))
-text = "".join(lines)
+marker = '    private fun makePdfFromImages(uris: List<Uri>) {'
+if text.count(marker) != 1:
+    raise SystemExit("PDF operations: expected one makePdfFromImages insertion point, found " + str(text.count(marker)))
+text = text.replace(marker, pdf_ops + chr(10) + chr(10) + marker, 1)
 
 # Open plain-text exports in compatible apps. Apply to the first extension map.
 mime_marker = '        "webp" -> "image/webp"' + chr(10)
