@@ -50,17 +50,10 @@ once(
     "PDF picker helpers"
 )
 
-# Worker-thread operations; locate the actual generic or non-generic declaration.
-import re
-worker_match = re.search(r"(?m)^[ \\t]*(?:private\\s+)?(?:inline\\s+)?fun\\b[^\\n]*\\brunBackground\\s*\\(", text)
-if worker_match is None:
-    candidates = [line.strip() for line in text.splitlines() if "runBackground" in line]
-    raise SystemExit("PDF operations: runBackground declaration not found; candidates=" + repr(candidates[-8:]))
+# Worker-thread operations; locate the declaration without assuming generic syntax.
 operations = '''    private fun mergePdfs(uris: List<Uri>) {
         runBackground("جارٍ دمج ملفات PDF مع الحفاظ على الصفحات…", operation = {
-            writeExportFile("merged_document", "pdf") { output ->
-                PdfToolkit.merge(this@MainActivity, uris, output)
-            }
+            writeExportFile("merged_document", "pdf") { output -> PdfToolkit.merge(this@MainActivity, uris, output) }
         }, onSuccess = { file -> refreshFiles(); pendingReadyFile = file })
     }
 
@@ -86,7 +79,14 @@ operations = '''    private fun mergePdfs(uris: List<Uri>) {
         }, onSuccess = { file -> refreshFiles(); pendingReadyFile = file })
     }
 '''
-text = text[:worker_match.start()] + operations + "\\n\\n" + text[worker_match.start():]
+lines = text.splitlines(keepends=True)
+worker_indexes = [i for i, line in enumerate(lines) if "runBackground" in line and "fun " in line]
+if not worker_indexes:
+    candidates = [line.strip() for line in lines if "runBackground" in line]
+    raise SystemExit("PDF operations: worker declaration not found; candidates=" + repr(candidates[-10:]))
+worker_index = worker_indexes[-1]
+lines.insert(worker_index, operations + "\\n\\n")
+text = "".join(lines)
 
 # Open plain-text exports in compatible apps. Apply to the first extension map.
 mime_marker = '        "webp" -> "image/webp"' + chr(10)
