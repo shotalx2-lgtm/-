@@ -124,17 +124,16 @@ once(
     "PDF actions"
 )
 
-# Add tools directly after the existing photo-to-PDF entry.
+# Add tools directly after the last photo-to-PDF card in the tool list.
 if 'ToolItem("pdf-merge"' not in text:
     source_lines = text.splitlines()
-    index = next(
-        (i for i, line in enumerate(source_lines)
-         if 'ToolItem("pdf"' in line and "تحويل الصور إلى PDF" in line),
-        None
-    )
-    if index is None:
+    indexes = [
+        i for i, line in enumerate(source_lines)
+        if 'ToolItem("pdf"' in line
+    ]
+    if not indexes:
         raise SystemExit("PDF tool catalogue: photo-to-PDF entry not found")
-    source_lines[index + 1:index + 1] = [
+    source_lines[indexes[-1] + 1:indexes[-1] + 1] = [
         '        ToolItem("pdf-merge", "دمج ملفات PDF", "جمع عدة مستندات في ملف واحد", "⊞"),',
         '        ToolItem("pdf-split", "تقسيم PDF", "حفظ كل صفحة في ملف مستقل", "⇲"),',
         '        ToolItem("pdf-rotate", "تدوير صفحات PDF", "تدوير جميع الصفحات 90 درجة", "↻"),',
