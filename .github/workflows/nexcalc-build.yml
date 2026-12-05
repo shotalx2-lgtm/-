@@ -1,0 +1,82 @@
+name: NEXCALC Android APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout build payload
+        uses: actions/checkout@v4
+
+      - name: Restore and verify Android project
+        shell: bash
+        run: |
+          cat payload/part*.b85 | tr -d '\n' > /tmp/nexcalc-project.b85
+          python3 - <<'PY'
+          import base64, hashlib, pathlib, shutil, tarfile
+          encoded = pathlib.Path('/tmp/nexcalc-project.b85').read_text()
+          archive = base64.b85decode(encoded)
+          expected = '17a0bfa3436fe770d9aa72e55586fa66bc9c8ad31ca4aa28ec093463981782e3'
+          actual = hashlib.sha256(archive).hexdigest()
+          print('Archive SHA-256:', actual)
+          if actual != expected:
+              raise SystemExit('Project archive integrity check failed')
+          pathlib.Path('/tmp/nexcalc-project.tar.xz').write_bytes(archive)
+          with tarfile.open('/tmp/nexcalc-project.tar.xz', 'r:xz') as bundle:
+              bundle.extractall('/tmp/nexcalc-source')
+          shutil.copytree('/tmp/nexcalc-source/NEXCALC_Android', '.', dirs_exist_ok=True)
+          PY
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform and build tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install Gradle 8.7
+        run: |
+          curl -fsSL https://services.gradle.org/distributions/gradle-8.7-bin.zip -o /tmp/gradle.zip
+          unzip -q /tmp/gradle.zip -d /tmp
+
+      - name: Check calculator JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          source = Path('app/src/main/assets/index.html').read_text(encoding='utf-8')
+          match = re.search(r'<script>([\s\S]*)</script>', source)
+          if not match:
+              raise SystemExit('No application script found')
+          Path('/tmp/nexcalc-check.js').write_text(match.group(1), encoding='utf-8')
+          PY
+          node --check /tmp/nexcalc-check.js
+
+      - name: Build debug APK
+        run: /tmp/gradle-8.7/bin/gradle --no-daemon --stacktrace assembleDebug
+
+      - name: Verify APK output
+        run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
+          sha256sum app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXCALC-Android-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
